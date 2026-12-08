@@ -1,0 +1,9 @@
+openai
+python-dotenv
+pymupdf
+python-docx
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+python-telegram-bot>=21,<23

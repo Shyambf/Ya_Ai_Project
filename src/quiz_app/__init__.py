@@ -1,0 +1,1 @@
+"""Telegram quiz application package."""

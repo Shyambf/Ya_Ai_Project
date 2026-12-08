@@ -1,0 +1,29 @@
+services:
+  web:
+    build: .
+    command: uvicorn quiz_app.main:app --host 0.0.0.0 --port 8000
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/quiz.sqlite3
+      QUESTIONS_PATH: /app/data/questions.json
+    volumes:
+      - quiz_data:/data
+      - ./data:/app/data
+    ports:
+      - "127.0.0.1:8000:8000"
+    restart: unless-stopped
+  bot:
+    build: .
+    command: python -m quiz_app.runner
+    env_file: .env
+    environment:
+      DATABASE_PATH: /data/quiz.sqlite3
+      QUESTIONS_PATH: /app/data/questions.json
+    volumes:
+      - quiz_data:/data
+      - ./data:/app/data
+    depends_on:
+      - web
+    restart: unless-stopped
+volumes:
+  quiz_data:
