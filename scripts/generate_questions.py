@@ -1,3 +1,5 @@
+"""Генерация вопросов из методички: извлечение текста, чанкинг и авто-ревью ИИ."""
+
 import json
 import argparse
 import os
@@ -13,27 +15,43 @@ import openai
 from dotenv import load_dotenv
 
 # ================= НАСТРОЙКИ ПО УМОЛЧАНИЮ =================
-TOTAL_QUESTIONS = 30               # Общее количество вопросов
-MAX_LLM_CHUNKER_CHARS = 80000      # Порог размера текста для умного чанкера (дальше fallback)
-FALLBACK_CHUNK_CHARS = 7000        # Размер чанка для запасного локального режима
-MAX_RETRIES = 2                    # Повторы при битом JSON от модели
+TOTAL_QUESTIONS = 30  # Общее количество вопросов
+MAX_LLM_CHUNKER_CHARS = (
+    80000  # Порог размера текста для умного чанкера (дальше fallback)
+)
+FALLBACK_CHUNK_CHARS = 7000  # Размер чанка для запасного локального режима
+MAX_RETRIES = 2  # Повторы при битом JSON от модели
 
-ENABLE_REVIEW = True               # Включить второй проход авто-ревью
-REVIEW_BATCH_SIZE = 15             # Сколько вопросов проверять за один запрос ревью
+ENABLE_REVIEW = True  # Включить второй проход авто-ревью
+REVIEW_BATCH_SIZE = 15  # Сколько вопросов проверять за один запрос ревью
 # =============================================
 
 
-def load_client(project_dir: Path, prompt_override: str = "", chunker_override: str = "", review_override: str = "") -> tuple[openai.OpenAI, str, str, str]:
+def load_client(
+    project_dir: Path,
+    prompt_override: str = "",
+    chunker_override: str = "",
+    review_override: str = "",
+) -> tuple[openai.OpenAI, str, str, str]:
+    """Читает настройки подключения и ID промптов; аргументы запуска имеют приоритет над .env."""
     load_dotenv(dotenv_path=project_dir / ".env")
     api_key = os.getenv("OPENAI_API_KEY", "").strip()
     folder_id = os.getenv("YC_FOLDER_ID", "").strip()
-    base_url = os.getenv("OPENAI_BASE_URL", "https://ai.api.cloud.yandex.net/v1").strip()
+    base_url = os.getenv(
+        "OPENAI_BASE_URL", "https://ai.api.cloud.yandex.net/v1"
+    ).strip()
     prompt_id = (prompt_override or os.getenv("GENERATION_PROMPT_ID") or "").strip()
-    chunker_prompt_id = (chunker_override or os.getenv("CHUNKER_PROMPT_ID") or "fvtgspdg6m19288ltvbc").strip()
-    review_prompt_id = (review_override or os.getenv("REVIEW_PROMPT_ID") or prompt_id).strip()
+    chunker_prompt_id = (
+        chunker_override or os.getenv("CHUNKER_PROMPT_ID") or "fvtgspdg6m19288ltvbc"
+    ).strip()
+    review_prompt_id = (
+        review_override or os.getenv("REVIEW_PROMPT_ID") or prompt_id
+    ).strip()
 
     if not api_key or not prompt_id:
-        raise RuntimeError("Проверь .env: должны быть заданы OPENAI_API_KEY и GENERATION_PROMPT_ID.")
+        raise RuntimeError(
+            "Проверь .env: должны быть заданы OPENAI_API_KEY и GENERATION_PROMPT_ID."
+        )
 
     client = openai.OpenAI(
         api_key=api_key,
@@ -91,6 +109,7 @@ def extract_blocks(file_path: Path) -> list[str]:
 
 
 def parse_json_response(text: str) -> dict:
+    """Убирает Markdown-обрамление и извлекает JSON-объект из текста модели."""
     cleaned = text.strip()
     cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
     cleaned = re.sub(r"\s*```$", "", cleaned)
@@ -110,6 +129,7 @@ def call_model_json(
     user_input: str,
     required_key: str,
 ) -> dict:
+    """Вызывает сохранённый промпт с повторами и проверяет обязательный массив результата."""
     last_error = None
     for attempt in range(1, MAX_RETRIES + 2):
         try:
@@ -140,7 +160,9 @@ def normalize_quotas(chunks: list[dict], target_total: int) -> list[dict]:
 
     diff = target_total - current_total
     # Сортируем по длине текста: добавляем в самые крупные, убираем из самых крупных
-    order = sorted(range(len(chunks)), key=lambda i: len(chunks[i]["text"]), reverse=True)
+    order = sorted(
+        range(len(chunks)), key=lambda i: len(chunks[i]["text"]), reverse=True
+    )
     idx = 0
     while diff != 0:
         target_i = order[idx % len(order)]
@@ -179,11 +201,13 @@ def fallback_local_chunks(blocks: list[str], total_questions: int) -> list[dict]
     result = []
     for i, (text, length) in enumerate(zip(raw_chunks, lengths), start=1):
         quota = max(1, round(total_questions * (length / total_len)))
-        result.append({
-            "section": f"Фрагмент {i}",
-            "text": text,
-            "quota": quota,
-        })
+        result.append(
+            {
+                "section": f"Фрагмент {i}",
+                "text": text,
+                "quota": quota,
+            }
+        )
     return normalize_quotas(result, total_questions)
 
 
@@ -197,7 +221,9 @@ def smart_chunk_with_llm(
     numbered_text = "\n\n".join(f"[B{i}] {b}" for i, b in enumerate(blocks, start=1))
 
     if len(numbered_text) > MAX_LLM_CHUNKER_CHARS:
-        print(f"   Документ слишком большой ({len(numbered_text)} симв.), использую локальный чанкер.")
+        print(
+            f"   Документ слишком большой ({len(numbered_text)} симв.), использую локальный чанкер."
+        )
         return fallback_local_chunks(blocks, total_questions)
 
     user_input = (
@@ -208,9 +234,13 @@ def smart_chunk_with_llm(
     )
 
     try:
-        plan = call_model_json(client, chunker_prompt_id, user_input, required_key="chunks")
+        plan = call_model_json(
+            client, chunker_prompt_id, user_input, required_key="chunks"
+        )
     except Exception as err:
-        print(f"   [Предупреждение] LLM-чанкер не сработал ({err}). Перехожу на локальный чанкер.")
+        print(
+            f"   [Предупреждение] LLM-чанкер не сработал ({err}). Перехожу на локальный чанкер."
+        )
         return fallback_local_chunks(blocks, total_questions)
 
     result_chunks: list[dict] = []
@@ -220,7 +250,9 @@ def smart_chunk_with_llm(
         section = str(item.get("section", "Без названия")).strip()
 
         if not include or quota <= 0:
-            print(f"   [Исключён чанкером] «{section}» (блоки {item.get('start_block')}–{item.get('end_block')})")
+            print(
+                f"   [Исключён чанкером] «{section}» (блоки {item.get('start_block')}–{item.get('end_block')})"
+            )
             continue
 
         start = max(1, int(item["start_block"])) - 1
@@ -230,15 +262,19 @@ def smart_chunk_with_llm(
 
         chunk_text = "\n\n".join(blocks[start:end])
         if chunk_text.strip():
-            result_chunks.append({
-                "section": section,
-                "text": chunk_text,
-                "quota": quota,
-                "block_range": f"B{start + 1}-B{end}",
-            })
+            result_chunks.append(
+                {
+                    "section": section,
+                    "text": chunk_text,
+                    "quota": quota,
+                    "block_range": f"B{start + 1}-B{end}",
+                }
+            )
 
     if not result_chunks:
-        print("   [Предупреждение] Чанкер не вернул активных чанков. Перехожу на локальный чанкер.")
+        print(
+            "   [Предупреждение] Чанкер не вернул активных чанков. Перехожу на локальный чанкер."
+        )
         return fallback_local_chunks(blocks, total_questions)
 
     return normalize_quotas(result_chunks, total_questions)
@@ -250,12 +286,11 @@ def request_chunk_questions(
     chunk: dict,
     existing_questions: list[str],
 ) -> dict:
+    """Формирует запрос вопросов по чанку, передавая прошлые вопросы для защиты от повторов."""
     prev_block = ""
     if existing_questions:
         joined = "\n".join(f"- {q}" for q in existing_questions)
-        prev_block = (
-            f"\n\nУже сгенерированные вопросы по предыдущим частям (НЕ повторяй их):\n{joined}"
-        )
+        prev_block = f"\n\nУже сгенерированные вопросы по предыдущим частям (НЕ повторяй их):\n{joined}"
 
     user_input = (
         f"Сгенерируй ровно {chunk['quota']} вопросов по следующему фрагменту методички.\n"
@@ -288,12 +323,14 @@ def review_questions(
             "1. Убери составные вопросы с союзом «и» (оставь одно главное требование на понимание).\n"
             "2. Исправь тавтологии и случаи, когда слова из эталонного ответа торчат в самом вопросе.\n"
             "3. Не меняй названия в поле 'section', не добавляй факты извне и сохрани поля id, chunk_index, source, checks.\n"
-            "Верни строго валидный JSON в структуре {\"sufficient_material\": true, \"comment\": \"\", \"questions\": [...]}.\n\n"
+            'Верни строго валидный JSON в структуре {"sufficient_material": true, "comment": "", "questions": [...]}.\n\n'
             f"=== ВОПРОСЫ НА ПРОВЕРКУ ===\n{payload}"
         )
 
         try:
-            result = call_model_json(client, review_prompt_id, review_input, required_key="questions")
+            result = call_model_json(
+                client, review_prompt_id, review_input, required_key="questions"
+            )
             reviewed_batch = result["questions"]
             if len(reviewed_batch) != len(batch):
                 print(
@@ -304,24 +341,39 @@ def review_questions(
             else:
                 reviewed.extend(reviewed_batch)
         except Exception as err:
-            print(f"   [Предупреждение] Ошибка ревью батча {batch_num}: {err}. Оставляю исходный батч.")
+            print(
+                f"   [Предупреждение] Ошибка ревью батча {batch_num}: {err}. Оставляю исходный батч."
+            )
             reviewed.extend(batch)
 
     return reviewed
 
 
 def main() -> None:
+    """Читает аргументы CLI и выполняет извлечение текста, чанкинг, генерацию и авто-ревью."""
     global TOTAL_QUESTIONS, MAX_LLM_CHUNKER_CHARS, FALLBACK_CHUNK_CHARS, MAX_RETRIES, ENABLE_REVIEW, REVIEW_BATCH_SIZE
     project_dir = Path(__file__).resolve().parents[1]
-    parser = argparse.ArgumentParser(description="Создать контрольные вопросы из PDF, DOCX, TXT или MD.")
+    parser = argparse.ArgumentParser(
+        description="Создать контрольные вопросы из PDF, DOCX, TXT или MD."
+    )
     parser.add_argument("input", help="Путь к методичке")
-    parser.add_argument("--output", default=str(project_dir / "data" / "questions.json"), help="Путь для JSON с вопросами")
+    parser.add_argument(
+        "--output",
+        default=str(project_dir / "data" / "questions.json"),
+        help="Путь для JSON с вопросами",
+    )
     parser.add_argument("--total-questions", type=int, default=TOTAL_QUESTIONS)
-    parser.add_argument("--max-llm-chunker-chars", type=int, default=MAX_LLM_CHUNKER_CHARS)
-    parser.add_argument("--fallback-chunk-chars", type=int, default=FALLBACK_CHUNK_CHARS)
+    parser.add_argument(
+        "--max-llm-chunker-chars", type=int, default=MAX_LLM_CHUNKER_CHARS
+    )
+    parser.add_argument(
+        "--fallback-chunk-chars", type=int, default=FALLBACK_CHUNK_CHARS
+    )
     parser.add_argument("--max-retries", type=int, default=MAX_RETRIES)
     parser.add_argument("--review-batch-size", type=int, default=REVIEW_BATCH_SIZE)
-    parser.add_argument("--no-review", action="store_true", help="Пропустить второй проход авто-ревью")
+    parser.add_argument(
+        "--no-review", action="store_true", help="Пропустить второй проход авто-ревью"
+    )
     parser.add_argument("--prompt-id", default="")
     parser.add_argument("--chunker-prompt-id", default="")
     parser.add_argument("--review-prompt-id", default="")
@@ -338,7 +390,9 @@ def main() -> None:
         print(f"Файл не найден: {file_path}")
         sys.exit(1)
 
-    client, prompt_id, chunker_prompt_id, review_prompt_id = load_client(project_dir, args.prompt_id, args.chunker_prompt_id, args.review_prompt_id)
+    client, prompt_id, chunker_prompt_id, review_prompt_id = load_client(
+        project_dir, args.prompt_id, args.chunker_prompt_id, args.review_prompt_id
+    )
 
     print(f"Читаю файл: {file_path.name}")
     blocks = extract_blocks(file_path)
@@ -350,14 +404,18 @@ def main() -> None:
     print("\nПлан чанкования:")
     for idx, ch in enumerate(chunks, start=1):
         br = f" ({ch['block_range']})" if "block_range" in ch else ""
-        print(f"  {idx}. «{ch['section']}»{br} -> {ch['quota']} вопросов ({len(ch['text'])} симв.)")
+        print(
+            f"  {idx}. «{ch['section']}»{br} -> {ch['quota']} вопросов ({len(ch['text'])} симв.)"
+        )
     print()
 
     all_questions: list[dict] = []
     warnings: list[dict] = []
 
     for idx, chunk in enumerate(chunks, start=1):
-        print(f"-> Чанк {idx}/{len(chunks)} «{chunk['section']}» (запрос на {chunk['quota']} вопросов)...")
+        print(
+            f"-> Чанк {idx}/{len(chunks)} «{chunk['section']}» (запрос на {chunk['quota']} вопросов)..."
+        )
 
         existing_texts = [q["question"] for q in all_questions]
         result = request_chunk_questions(
@@ -368,13 +426,15 @@ def main() -> None:
         )
 
         if not result.get("sufficient_material", True):
-            warnings.append({
-                "chunk_index": idx,
-                "section": chunk["section"],
-                "requested": chunk["quota"],
-                "generated": len(result["questions"]),
-                "comment": result.get("comment", "Недостаточно материала"),
-            })
+            warnings.append(
+                {
+                    "chunk_index": idx,
+                    "section": chunk["section"],
+                    "requested": chunk["quota"],
+                    "generated": len(result["questions"]),
+                    "comment": result.get("comment", "Недостаточно материала"),
+                }
+            )
 
         for q in result["questions"]:
             q["chunk_index"] = idx

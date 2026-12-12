@@ -1,3 +1,5 @@
+"""Ручная проверка API Yandex AI; выполнение отправляет один тестовый запрос."""
+
 import os
 from pathlib import Path
 from dotenv import load_dotenv
@@ -11,7 +13,12 @@ api_key = os.getenv("OPENAI_API_KEY", "").strip()
 folder_id = os.getenv("YC_FOLDER_ID", "").strip()
 
 print("env загружен:", loaded, "| путь:", env_path)
-print("api_key:", f"{api_key[:6]}...{api_key[-4:]}" if api_key else "ПУСТО", "| длина:", len(api_key))
+print(
+    "api_key:",
+    f"{api_key[:6]}...{api_key[-4:]}" if api_key else "ПУСТО",
+    "| длина:",
+    len(api_key),
+)
 print("folder_id:", folder_id)
 
 client = openai.OpenAI(
