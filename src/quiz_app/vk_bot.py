@@ -40,8 +40,11 @@ async def vk_call(client: httpx.AsyncClient, method: str, **params):
 
 async def send_message(client: httpx.AsyncClient, peer_id: int, text: str, keyboard: dict | None = None):
     params = {"peer_id": peer_id, "random_id": int(datetime.now(timezone.utc).timestamp() * 1_000_000), "message": text}
-    if keyboard is not None:
-        params["keyboard"] = json.dumps(keyboard, ensure_ascii=False)
+    # VK keyboards persist in the dialog until another message replaces them.
+    params["keyboard"] = json.dumps(
+        keyboard if keyboard is not None else {"one_time": True, "buttons": []},
+        ensure_ascii=False,
+    )
     await vk_call(client, "messages.send", **params)
 
 

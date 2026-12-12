@@ -25,15 +25,15 @@ REVIEW_BATCH_SIZE = 15             # Сколько вопросов прове�
 
 def load_client(project_dir: Path, prompt_override: str = "", chunker_override: str = "", review_override: str = "") -> tuple[openai.OpenAI, str, str, str]:
     load_dotenv(dotenv_path=project_dir / ".env")
-    api_key = (os.getenv("OPENAI_API_KEY") or os.getenv("api_key") or "").strip()
-    folder_id = (os.getenv("YC_FOLDER_ID") or os.getenv("folder_id") or os.getenv("project") or "").strip()
-    base_url = (os.getenv("OPENAI_BASE_URL") or os.getenv("base_url") or "https://ai.api.cloud.yandex.net/v1").strip()
-    prompt_id = (prompt_override or os.getenv("prompt_id") or "").strip()
-    chunker_prompt_id = (chunker_override or os.getenv("chunker_prompt_id") or "fvtgspdg6m19288ltvbc").strip()
-    review_prompt_id = (review_override or os.getenv("review_prompt_id") or prompt_id).strip()
+    api_key = os.getenv("OPENAI_API_KEY", "").strip()
+    folder_id = os.getenv("YC_FOLDER_ID", "").strip()
+    base_url = os.getenv("OPENAI_BASE_URL", "https://ai.api.cloud.yandex.net/v1").strip()
+    prompt_id = (prompt_override or os.getenv("GENERATION_PROMPT_ID") or "").strip()
+    chunker_prompt_id = (chunker_override or os.getenv("CHUNKER_PROMPT_ID") or "fvtgspdg6m19288ltvbc").strip()
+    review_prompt_id = (review_override or os.getenv("REVIEW_PROMPT_ID") or prompt_id).strip()
 
     if not api_key or not prompt_id:
-        raise RuntimeError("Проверь .env: должны быть заданы api_key и prompt_id.")
+        raise RuntimeError("Проверь .env: должны быть заданы OPENAI_API_KEY и GENERATION_PROMPT_ID.")
 
     client = openai.OpenAI(
         api_key=api_key,

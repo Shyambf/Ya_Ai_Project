@@ -72,9 +72,9 @@ async def answer(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 def make_client() -> tuple[openai.OpenAI, str]:
-    key = (os.getenv("OPENAI_API_KEY") or os.getenv("api_key") or "").strip()
-    project = (os.getenv("YC_FOLDER_ID") or os.getenv("folder_id") or os.getenv("project") or "").strip()
-    base = (os.getenv("OPENAI_BASE_URL") or os.getenv("base_url") or "https://ai.api.cloud.yandex.net/v1").strip()
+    key = os.getenv("OPENAI_API_KEY", "").strip()
+    project = os.getenv("YC_FOLDER_ID", "").strip()
+    base = os.getenv("OPENAI_BASE_URL", "https://ai.api.cloud.yandex.net/v1").strip()
     prompt_id = (os.getenv("GRADING_PROMPT_ID") or "fvtfrk1m78fb3ai7s5hb").strip()
     if not key:
         raise RuntimeError("Для проверки ответов задайте OPENAI_API_KEY")
@@ -148,7 +148,7 @@ def main() -> None:
     app.add_error_handler(error_handler)
     app.add_handler(CallbackQueryHandler(grade, pattern=r"^grade:\d+$"))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, answer))
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    app.run_polling(allowed_updates=Update.ALL_TYPES, stop_signals=None)
 
 
 if __name__ == "__main__":

@@ -10,8 +10,14 @@ services:
       - quiz_data:/data
       - ./data:/app/data
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8080:8000"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
   bot:
     build: .
     command: python -m quiz_app.runner
@@ -23,7 +29,8 @@ services:
       - quiz_data:/data
       - ./data:/app/data
     depends_on:
-      - web
+      web:
+        condition: service_healthy
     restart: unless-stopped
 volumes:
   quiz_data:

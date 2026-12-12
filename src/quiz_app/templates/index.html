@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Панель тестирования</title>{% if generation.status == 'running' %}<meta http-equiv="refresh" content="5">{% endif %}
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Панель тестирования</title>
 <style>
 :root{font:15px/1.5 system-ui,sans-serif;color:#172033;background:#f4f6fb}body{max-width:1180px;margin:32px auto;padding:0 20px}h1{margin-bottom:4px}h2{margin-top:30px}.muted{color:#697386}.card{background:white;border:1px solid #e3e7ef;border-radius:12px;padding:18px;margin:14px 0;box-shadow:0 2px 8px #13213b08}.stats{display:flex;gap:12px;flex-wrap:wrap}.stat{background:#fff;border:1px solid #e3e7ef;border-radius:10px;padding:12px 18px}.stat b{font-size:22px;display:block}button{background:#2857d9;color:white;border:0;border-radius:7px;padding:9px 14px;cursor:pointer}button.secondary{background:#687386}button.danger{background:#a93e48}table{width:100%;border-collapse:collapse;background:white}th,td{text-align:left;padding:10px;border-bottom:1px solid #edf0f5;vertical-align:top}th{font-size:13px;color:#596579}input,textarea{padding:9px;border:1px solid #ccd3df;border-radius:6px;max-width:100%}textarea{width:95%;min-height:60px}.scroll{overflow-x:auto}.pill{padding:3px 8px;background:#edf2ff;border-radius:20px;white-space:nowrap}form.inline{display:inline}a{color:#2857d9}
 </style></head><body>
-<h1>Панель тестирования</h1><p class="muted">Ученики записываются сообщением «Старт» сообществу VK. Основной канал — VK; его можно переключить на Telegram переменной BOT_PLATFORM. Тест состоит из пяти активных вопросов.</p>
+<h1>Панель тестирования</h1><p class="muted">Тест состоит из пяти активных вопросов. Канал проведения можно переключать ниже, без перезапуска Docker.</p>
 <div class="stats"><div class="stat"><b>{{ students|length }}</b>учеников</div><div class="stat"><b>{{ questions|length }}</b>вопросов в базе</div><div class="stat"><b>{{ counts.get('completed',0) }}</b>проверено</div><div class="stat"><b>{{ counts.get('in_progress',0) }}</b>проходят тест</div></div>
 <section class="card"><h2>Генерация вопросов из методички</h2><p>Загрузите PDF, DOCX, TXT или MD, настройте генерацию и запустите её. Новые вопросы добавятся в базу.</p>
 <form method="post" action="/generation/upload" enctype="multipart/form-data"><label>Загрузить методичку: <input type="file" name="source_file" accept=".pdf,.docx,.txt,.md" required></label> <button class="secondary">Загрузить файл</button></form>
@@ -19,11 +19,32 @@
 <tr><th>ID промпта чанкинга</th><td><input name="chunker_prompt_id" value="{{settings.chunker_prompt_id}}"></td></tr>
 <tr><th>ID промпта ревью</th><td><input name="review_prompt_id" value="{{settings.review_prompt_id}}" placeholder="По умолчанию промпт генерации"></td></tr>
 </tbody></table></div><p><button>Сохранить параметры</button></p></form>
-<form method="post" action="/generation/run" onsubmit="return confirm('Запустить генерацию с последними сохранёнными параметрами?')"><button {% if generation.status == 'running' %}disabled{% endif %}>Запустить генерацию</button> <span class="pill">{{generation.status}}</span> <span class="muted">{{generation.detail}}</span></form>
+<form method="post" action="/generation/run" onsubmit="return confirm('Запустить генерацию с последними сохранёнными параметрами?')"><button id="generation-start" {% if generation.status == 'running' %}disabled{% endif %}>Запустить генерацию</button> <span id="generation-status" class="pill">{{generation.status}}</span> <span id="generation-detail" class="muted">{{generation.detail}}</span></form>
 </section>
-<section class="card"><h2>Запустить тестирование</h2><p>Каждому ученику в выбранном канале будет создан тест из первых пяти активных вопросов. Запуск заменит его текущее незавершённое прохождение.</p><form method="post" action="/tests/start" onsubmit="return confirm('Запустить тест для всех учеников в выбранном канале?')"><button>Начать тестирование для всех</button></form></section>
+<section class="card"><h2>Канал тестирования</h2><p>Оба бота принимают регистрации и ответы. Выбор задаёт, ученикам какого канала будет отправлен следующий тест.</p><form method="post" action="/settings/provider"><label>Провайдер <select name="provider"><option value="vk" {% if settings.get('bot_platform','vk') == 'vk' %}selected{% endif %}>ВКонтакте</option><option value="telegram" {% if settings.get('bot_platform','vk') == 'telegram' %}selected{% endif %}>Telegram</option></select></label> <button>Сохранить канал</button></form><hr><h3>Запустить тестирование</h3><p>Каждому ученику выбранного канала будет создан тест из первых пяти активных вопросов. Запуск заменит его текущее незавершённое прохождение.</p><form method="post" action="/tests/start" onsubmit="return confirm('Запустить тест для всех учеников выбранного канала?')"><button>Начать тестирование для всех</button></form></section>
 <h2>Ученики</h2><div class="scroll"><table><thead><tr><th>Имя</th><th>Канал</th><th>ID пользователя</th><th>Записан</th><th></th></tr></thead><tbody>{% for s in students %}<tr><td>{{ s.first_name or '—' }}{% if s.username %}<br><span class="muted">@{{ s.username }}</span>{% endif %}</td><td>{{ 'VK' if s.platform == 'vk' else 'Telegram' }}</td><td>{{ s.platform_user_id or s.telegram_id }}</td><td>{{ s.joined_at[:19].replace('T',' ') }}</td><td><form class="inline" method="post" action="/students/{{s.id}}/delete" onsubmit="return confirm('Удалить ученика и его результаты?')"><button class="danger">Удалить</button></form></td></tr>{% else %}<tr><td colspan="5" class="muted">Пока никто не записался. Напишите сообществу «Старт».</td></tr>{% endfor %}</tbody></table></div>
 <h2>Вопросы</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Вопрос</th><th>Раздел / источник</th><th>Активен</th><th></th></tr></thead><tbody>{% for q in questions %}<tr><td>{{q.id}}</td><td>{{q.prompt}}<details><summary>Эталон и критерии</summary><p>{{q.reference_answer}}</p><p class="muted">{{q.checks}}</p></details></td><td>{{q.section or '—'}}<br><span class="muted">{{q.source or ''}}</span></td><td>{{'Да' if q.active else 'Нет'}}</td><td><form method="post" action="/questions/{{q.id}}/toggle"><button class="secondary">{{'Отключить' if q.active else 'Включить'}}</button></form></td></tr>{% endfor %}</tbody></table></div>
 <section class="card"><h2>Добавить вопрос</h2><form method="post" action="/questions/add"><p><input name="prompt" required placeholder="Формулировка вопроса" style="width:95%"></p><p><textarea name="reference_answer" required placeholder="Эталонный ответ"></textarea></p><p><input name="section" placeholder="Раздел"> <input name="source" placeholder="Источник"> <input name="checks" placeholder="Что проверяем"></p><button>Добавить вопрос</button></form></section>
 <h2>Прохождения и оценки</h2><div class="scroll"><table><thead><tr><th>ID</th><th>Ученик</th><th>Ответы</th><th>Статус</th><th>Баллы</th><th></th></tr></thead><tbody>{% for r in runs %}<tr><td>{{r.id}}</td><td>{{r.first_name or '—'}}{% if r.username %} (@{{r.username}}){% endif %}</td><td>{{r.answer_count}} / 5</td><td><span class="pill">{{r.status}}</span></td><td>{{r.total_score if r.total_score is not none else '—'}} / {{r.max_score if r.max_score is not none else '—'}}</td><td><a href="/runs/{{r.id}}">Открыть разбор</a></td></tr>{% else %}<tr><td colspan="6" class="muted">Прохождений пока нет.</td></tr>{% endfor %}</tbody></table></div>
+<script>
+(() => {
+  const status = document.getElementById('generation-status');
+  const detail = document.getElementById('generation-detail');
+  const start = document.getElementById('generation-start');
+  let wasRunning = status.textContent.trim() === 'running';
+  const events = new EventSource('/generation/events');
+  events.onmessage = (event) => {
+    const state = JSON.parse(event.data);
+    status.textContent = state.status;
+    detail.textContent = state.detail;
+    start.disabled = state.status === 'running';
+    if (state.status === 'running') {
+      wasRunning = true;
+    } else if (wasRunning) {
+      events.close();
+      window.location.reload();
+    }
+  };
+})();
+</script>
 </body></html>

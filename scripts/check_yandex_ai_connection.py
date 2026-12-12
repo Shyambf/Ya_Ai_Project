@@ -7,8 +7,8 @@ project_dir = Path(__file__).resolve().parents[1]
 env_path = project_dir / ".env"
 loaded = load_dotenv(dotenv_path=env_path, override=True)
 
-api_key = (os.getenv("api_key") or os.getenv("OPENAI_API_KEY") or "").strip()
-folder_id = (os.getenv("folder_id") or os.getenv("project") or "").strip()
+api_key = os.getenv("OPENAI_API_KEY", "").strip()
+folder_id = os.getenv("YC_FOLDER_ID", "").strip()
 
 print("env загружен:", loaded, "| путь:", env_path)
 print("api_key:", f"{api_key[:6]}...{api_key[-4:]}" if api_key else "ПУСТО", "| длина:", len(api_key))
